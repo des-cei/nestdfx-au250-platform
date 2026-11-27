@@ -39,18 +39,23 @@ sw/
 - [`alveo.c`](alveo.c): implementation of reconfiguration, register access, DMA transfers and CMS power-rail sampling.
 - [`accelerators/`](accelerators/): example programs for specific reconfigurable modules.
 - [`Makefile`](Makefile): build rules for `libalveo.a` and the selected accelerator.
+- [Developer notes](DEVELOPERS.md) explain HBICAP mapping and transfer behavior.
 
 ## Quick start
 
-1. Prepare an Alveo Linux system with the XDMA kernel driver and user character devices:
+Run the commands in this section and the next from `sw/`. The root
+[quick start](../README.md) shows the equivalent commands from the
+repository root and explains how to install the matching shell.
+
+1. With the XDMA kernel driver loaded, check that the four device nodes are present.
 
    ```bash
-   /dev/xdma0_user
-   /dev/xdma0_h2c_0
-   /dev/xdma0_c2h_0
+   ls -l /dev/xdma0_user /dev/xdma0_h2c_0 /dev/xdma0_c2h_0 /dev/xdma0_h2c_1
    ```
 
-   Ensure your user has permission to access those device nodes, either through udev rules or by running the example as root.
+   The user device exposes the AXI-Lite registers. Channel 0 handles
+   application transfers and H2C channel 1 carries the HBICAP stream.
+   Use your site's udev permissions or run the examples with `sudo`.
 
 2. List the available accelerator examples:
 
@@ -69,7 +74,7 @@ sw/
 4. Run the example with the matching A1 partial bitstream:
 
    ```bash
-   sudo ./timer_bram path/to/partial_region.bin
+   sudo ./timer_bram ../build/200mhz/timer_bram/bin/top_A1_reconfig.bin
    ```
 
 Notes:
@@ -93,11 +98,13 @@ make ACCEL=timer_bram
 make ACCEL=ddr_scale_hls
 ```
 
-Run it with the generated partial bitstream:
+Run the examples with the generated 200 MHz partials and the matching full
+shell on the card. Use the corresponding path under `BUILD_ROOT` if you
+built the hardware elsewhere.
 
 ```bash
-sudo ./timer_bram path/to/top_A1_reconfig.bin
-sudo ./ddr_scale_hls path/to/top_A1_reconfig.bin
+sudo ./timer_bram ../build/200mhz/timer_bram/bin/top_A1_reconfig.bin
+sudo ./ddr_scale_hls ../build/200mhz/ddr_scale_hls/bin/top_A1_reconfig.bin 7 1024
 ```
 
 Clean generated objects and executables:
@@ -268,15 +275,9 @@ Build the new example with:
 make ACCEL=my_accel
 ```
 
-The recommended convention is to use the same accelerator name as in the hardware folder:
-
-```bash
-# Hardware folder
-make ACCEL=my_accel
-
-# Software folder
-make ACCEL=my_accel
-```
+Use the same accelerator name in the hardware and software trees. The
+[example integration workflow](#example-integration-workflow) shows the
+commands from this folder.
 
 When adapting an example, update only the parts that belong to the reconfigurable module:
 
@@ -293,8 +294,8 @@ This software folder is intended to be used with a fixed, pre-built Alveo shell 
 
 Keep these rules in mind when adapting the software to a new reconfigurable design:
 
-- The shell is the source of truth for device address windows, register offsets, DMA windows and IRQ wiring.
-- Do not invent new offsets. Use the shell-provided address map, block diagrams, generated headers or exported address reports.
+- The shell defines the XDMA/HBICAP access, A1 address windows and IRQ wiring. Each accelerator defines its own register offsets, local mappings and host application.
+- Match accelerator offsets to its block design and generated IP headers.
 - The reconfigurable region A1 may change contents, such as timer/BRAM locations, accelerator control registers or DDR buffer usage, but the shell-facing wrapper boundary must remain compatible.
 - The shell-facing wrapper in the hardware repo is `reconfig_base_inst.vhd`. Treat it as the canonical interface between the static shell and the user logic.
 - If the hardware build changes the CMS, HBICAP, AXI-Lite or XDMA address windows, update the corresponding constants in [`alveo.h`](alveo.h).
@@ -302,26 +303,26 @@ Keep these rules in mind when adapting the software to a new reconfigurable desi
 
 ## Example integration workflow
 
+Run these commands from `sw/`.
+
 1. Create or select a reconfigurable module in the hardware folder.
 
 2. Build the hardware partial bitstream:
 
    ```bash
-   cd ../hw
-   make ACCEL=my_accel
+   make -C .. hw ACCEL=my_accel FREQ=200
    ```
 
 3. Build the matching software example:
 
    ```bash
-   cd ../sw
    make ACCEL=my_accel
    ```
 
 4. Run the software with the generated `.bin`:
 
    ```bash
-   sudo ./my_accel path/to/top_A1_reconfig.bin
+   sudo ./my_accel ../build/200mhz/my_accel/bin/top_A1_reconfig.bin
    ```
 
 5. Use the example output to validate that:
@@ -341,3 +342,14 @@ Keep these rules in mind when adapting the software to a new reconfigurable desi
 - **XDMA read/write fails**: check the full-AXI address, buffer size and whether the loaded hardware actually exposes that memory/data path.
 - **Power sampling returns no samples**: ensure the example calls `alveo_power_start()` before the measured section and `alveo_power_stop()` after it. Very short workloads may only produce one sample because the CMS sampling period is 120 ms by default.
 - **Power values look wrong**: verify the CMS register offsets and scaling in [`alveo.h`](alveo.h) and the conversion in [`alveo.c`](alveo.c) against the shell/CMS address map. The current library stores CMS-derived power as milliwatts and the examples print watts.
+
+## DDR stress helper
+
+Build `ddr_scale_hls` first. The helper takes the matching partial BIN
+explicitly and stops at the first failed run. It reconfigures A1 and checks
+the scaled DDR output 50 times.
+
+```sh
+# From the repository root, with the corresponding shell already programmed
+sudo ./sw/ddr_stress_app.sh build/200mhz/ddr_scale_hls/bin/top_A1_reconfig.bin
+```

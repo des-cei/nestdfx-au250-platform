@@ -17,22 +17,20 @@ It is useful as a first sanity check because it validates the main runtime paths
 
 - `project_gen_reconfig.tcl`: Vivado project-generation script for this accelerator.
 
-## Build
+## Build and run
 
-From the repository root:
+From the repository root, with the [matching shell on the board](../../../README.md#quick-start) for the last step.
 
-```bash
-make ACCEL=timer_bram -j8
+```sh
+make hw ACCEL=timer_bram FREQ=200
+make sw ACCEL=timer_bram
+sudo ./sw/timer_bram build/200mhz/timer_bram/bin/top_A1_reconfig.bin
 ```
 
-This generates the Vivado project, synthesizes the RM, implements it against the static shell and produces the partial bitstream/bin.
+The timer uses AXI-Lite base `0x42000000`, and the BRAM is visible to
+XDMA at `0x80000000`.
 
-## Software
-
-The matching software example is expected to be built from the companion software repository with:
-
-```bash
-make APP=timer_bram
-```
-
-The software should use the timer and BRAM addresses assigned in this reconfigurable design.
+The [timer/BRAM diagram and address
+map](../../images/README.md#example-mappings-inside-a1) show how the timer, BRAM
+and traffic generator connect. The host checks that the timer advances and that the
+XDMA readback matches the pattern written to BRAM.

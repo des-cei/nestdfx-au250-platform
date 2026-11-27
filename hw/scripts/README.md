@@ -1,50 +1,38 @@
-# TCL hardware flow
+# Vivado scripts
 
-This folder contains the common TCL scripts used by the automated DFX hardware flow.
+The hardware Makefile calls the shared scripts below. Each accelerator's
+project-generation Tcl lives under [accelerators](../accelerators/README.md).
 
-Accelerator-specific Vivado project-generation TCL files are not kept here. They are located under:
+| Script | Working directory in the build | Output |
+| --- | --- | --- |
+| [`syn_reconfig.tcl`](syn_reconfig.tcl) | `synthesis/` | Synthesized RM checkpoint `reconfig.dcp` |
+| [`implement_A1_level1.tcl`](implement_A1_level1.tcl) | `implementation_A1/` | Routed `A1/top_A1_locked.dcp` and timing and utilization reports |
+| [`generate_all_bitstreams.tcl`](generate_all_bitstreams.tcl) | `bitstreams/` | A1 partial BIT and `../bin/top_A1_reconfig.bin` |
 
-```text
-accelerators/<ACCEL>/project_gen_reconfig.tcl
+Run the stages through Make from the repository root.
+
+```sh
+make -C hw out_of_context_syn FREQ=200 ACCEL=timer_bram
+make -C hw implementation_A1 FREQ=200 ACCEL=timer_bram
+make -C hw generate_bit FREQ=200 ACCEL=timer_bram
 ```
 
-For details on how those accelerator project-generation scripts should be written or adapted from a Vivado export, see:
+Make runs any prerequisite stages that need rebuilding. The implementation
+script combines the synthesized RM with the selected locked checkpoint.
+Inspect `implementation_A1/A1/reports/timing_summary.rpt` in the build
+directory before using the partial. The adjacent `utilization.rpt`
+shows resource use. To inspect the routed design in the GUI, open its
+checkpoint from the Vivado Tcl Console. This example uses the timer
+build and assumes you launched Vivado from the repository root.
 
-```text
-accelerators/README.md
+```tcl
+open_checkpoint build/200mhz/timer_bram/implementation_A1/A1/top_A1_locked.dcp
 ```
 
-## Files
+Use the generated BIN with the HBICAP host loader. Keep accelerator
+changes in the accelerator's Tcl and source files. Edits to the scripts
+in this folder affect the shared flow.
 
-- [`generate_all_bitstreams.tcl`](generate_all_bitstreams.tcl): helper script for bitstream generation.
-- [`implement_A1_level1.tcl`](implement_A1_level1.tcl): implementation TCL for the A1 reconfigurable design.
-- [`syn_reconfig.tcl`](syn_reconfig.tcl): synthesis orchestration for the selected reconfigurable module.
-
-## General workflow
-
-The recommended workflow is:
-
-1. Select or create an accelerator under `accelerators/<ACCEL>/`.
-2. Make sure that accelerator provides its own `project_gen_reconfig.tcl`.
-3. Run the flow from the repository root:
-
-```bash
-make ACCEL=<ACCEL> -j8
-```
-
-The scripts in this folder are shared by all accelerators. In normal use, researchers should modify files inside `accelerators/<ACCEL>/`, not the common flow scripts.
-
-## Outputs
-
-After running the implementation flow for the A1 level, the following key outputs are generated inside the `A1/` output directory:
-
-*   **`A1/reports/utilization.rpt`**: The resource utilization report showing LUT, FF, BRAM, and DSP usage for the implemented design.
-*   **`A1/top_a1_locked.dcp`**: The final routed Vivado design checkpoint. You can open this file directly in Vivado to inspect the floorplan, routing, and timing paths visually.
-
-
-## Practical rules
-
-- Keep this folder for shared flow scripts only.
-- Put accelerator-specific Vivado project generation in `accelerators/<ACCEL>/project_gen_reconfig.tcl`.
-- Do not modify the common scripts unless you are changing the shared DFX flow for all accelerators.
-- See [accelerators/README.md](../accelerators/README.md) for the DFX-specific edits required after exporting a Vivado TCL.
+To debug a stage directly in Vivado, run its Tcl from the working directory
+in the table. Synthesis takes the IP job count, implementation takes the
+absolute path to the locked seed, and bitstream generation takes no arguments.

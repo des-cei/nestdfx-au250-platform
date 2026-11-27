@@ -12,7 +12,7 @@ recommended fixes for maintainers of this template.
   releases the gates.
 - Gate addresses are defined in `alveo.h` (`ALVEO_DFX_SHUTDOWN_*` and
   `ALVEO_DFX_DECOUPLER_0_ADDR`). These registers are part of the stable
-  shell interface and must match the hardware wrapper (`reconfig_base_inst.vhd`).
+  address map implemented by the static shell.
 
 ## HBICAP control mapping and `mmap()` alignment
 
@@ -47,26 +47,11 @@ Notes:
   first. Short transfers may indicate driver/firmware issues or resource
   constraints on the host.
 
-## `posix_memalign` warning in `main.c`
+## `posix_memalign`
 
-- During a plain `make` the compiler may warn about an implicit declaration
-  of `posix_memalign` on some toolchains because feature-test macros are not
-  set before including headers.
-- Fix options (choose one):
-  - Add `#define _POSIX_C_SOURCE 200112L` at the top of `main.c` (before
-    standard includes) so `posix_memalign` is exposed.
-  - Use C11 `aligned_alloc()` where available (remember to free with `free()`),
-    but `aligned_alloc` requires the allocation size to be a multiple of the
-    alignment.
-  - Keep `posix_memalign()` and add a small compatibility wrapper with a
-    feature-check in a platform-specific manner.
-
-Example quick fix (add at top of `main.c`):
-
-```c
-#define _POSIX_C_SOURCE 200112L
-#include <stdlib.h>
-```
+The Makefile enables POSIX declarations using `-D_POSIX_C_SOURCE=200809L`.
+Keep that definition when overriding `CPPFLAGS` for a host that calls
+`posix_memalign()`.
 
 ## Error reporting and errno policy
 
@@ -77,14 +62,15 @@ Example quick fix (add at top of `main.c`):
 
 ## Tests and CI
 
-- Recommended: add a CI job that runs `make` to verify build integrity on PRs.
+- Recommended: add a CI job that runs `make sw ACCEL=<name>` for host build checks and `make hw` with an
+  matching repository shell for gateware checks.
 - If you can include a licensable test bitstream, add a small runtime test
-  that executes the `tutorial` (or a headless smoke test) in CI. If you
+  that runs an example host on a board provisioned with the matching shell in CI. If you
   cannot include a bitstream in the repo, provide a small test that checks
   compile and static analysis only.
 
-## Files of interest (hardware repo cross-check)
+## Hardware files
 
-- `reconfig_base_inst.vhd` — the stable shell-facing wrapper (hardware repo).
-- `script/project_gen_reconfig.tcl`, `script/syn_reconfig.tcl` — hardware
-  build flow scripts (hardware repo).
+- [Fixed A1 wrapper](../hw/source/hdl/reconfig_base_inst.vhd)
+- [Hardware build scripts](../hw/scripts/README.md)
+- [Accelerator and host tutorial](../hw/accelerators/README.md)

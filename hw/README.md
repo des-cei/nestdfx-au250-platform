@@ -1,73 +1,48 @@
-# Alveo XDMA + HBICAP — Reconfigurable HW Template
+# Reconfigurable hardware
 
-This folder provides the hardware half of a reconfigurable Alveo U250 design. It combines a fixed static shell with a user-defined A1 reconfigurable region, and the Makefiles/TCL scripts automate project generation, synthesis, implementation and bitstream/bin creation.
-
-It is intended as a simple lab platform where researchers can create new reconfigurable modules while reusing the same static shell infrastructure.
-
-## Key features
-
-* Pre-built static shell DCP at [implementation_A0/top_static/top_A0_locked.dcp](implementation_A0/top_static/top_A0_locked.dcp).
-* Reconfigurable module examples under [accelerators/](accelerators/README.md).
-* Accelerator selection with `make ACCEL=<name>`.
-* Automated synthesis and implementation flow driven by the root [Makefile](Makefile).
-* Example shell and reference-region address maps and block diagrams in [images/](images/README.md).
-* Designed to pair with the companion software template that talks to XDMA, AXI-Lite and HBICAP.
+The Alveo U250 static shell contains PCIe/XDMA, DDR4, HBICAP and CMS. Each
+accelerator supplies the reconfigurable module (RM) for A1. The
+[locked static checkpoint](implementation_A0/README.md) is included in the
+repository for each supported clock.
 
 ## Repository layout
 
-* [accelerators/](accelerators/README.md): reconfigurable module examples and instructions for creating new accelerators.
-* [implementation_A0/](implementation_A0/README.md): static shell and locked DCP.
-* [dfx_prj/](dfx_prj/README.md): Vivado project generation flow.
-* [scripts/](scripts/README.md): common TCL scripts for synthesis, implementation and bitstream generation.
-* [source/](source/README.md): fixed wrapper and constraint sources for the user design.
-* [images/](images/README.md): shell and reference reconfigurable-region diagrams plus address maps.
+- [Accelerators](accelerators/README.md) contains the timer/BRAM and DDR scale examples.
+- [DFX project](dfx_prj/README.md) explains how to generate and edit the Vivado project.
+- [Scripts](scripts/README.md) contains the shared Vivado stages.
+- [Sources](source/README.md) contains the fixed VHDL wrapper.
+- [Images](images/README.md) shows the shell, example block designs and address maps.
 
-## Quick start
+## Build the timer example
 
-Open the repo in a Linux environment with Vivado installed and build one of the available accelerators:
+From the repository root, run `make hw FREQ=200 ACCEL=timer_bram`.
+Make runs the following stages. To stop at a particular stage, run
+`make -C hw <target> FREQ=200 ACCEL=timer_bram`.
 
-```bash
-make ACCEL=timer_bram -j8
-```
+| Target | Output under `build/200mhz/timer_bram/` |
+| --- | --- |
+| `vivado_dfx_proj` | `dfx_prj/reconfig_prj/reconfig.xpr` |
+| `out_of_context_syn` | `synthesis/reconfig.dcp` |
+| `implementation_A1` | `implementation_A1/A1/top_A1_locked.dcp` and `implementation_A1/A1/reports/timing_summary.rpt` |
+| `generate_bit` | `bitstreams/A1_level1/top_A1_reconfig.bit` and `bin/top_A1_reconfig.bin` |
 
-This runs the project-generation, synthesis, implementation and bitstream-generation flow for the selected reconfigurable module.
-
-Available accelerators are placed under:
-
-```text
-accelerators/
-```
-
-Each accelerator provides its own Vivado project-generation TCL:
-
-```text
-accelerators/<ACCEL>/project_gen_reconfig.tcl
-```
-
-For details on the provided examples, how to create a new accelerator, and how to adapt a Vivado-exported TCL script to this DFX flow, see [accelerators/README.md](accelerators/README.md).
+Make picks the locked checkpoint by frequency when it implements A1.
+Review the timing summary before using a partial. `make verify` from the
+repository root writes timing, clock and CDC reports under the selected
+build's `reports/`. A maintainer can pass `A0_REFERENCE` to also verify
+the configuration against the matching routed A0 reference.
 
 ## Hardware contract
 
-The shell expects a stable interface boundary with AXI-Lite control, AXI-full DMA/data, a master port and interrupts.
+The [VHDL wrapper](source/hdl/reconfig_base_inst.vhd) defines the A1 boundary.
 
-The wrapper that defines this boundary is:
+| A1 interface | Data width | Use |
+| --- | --- | --- |
+| `S00_AXI_0` | 32-bit AXI-Lite | Host access to accelerator registers |
+| `S00_AXI_1` | 32-bit AXI4 | Host DMA into A1, for example to BRAM |
+| `M00_AXI_0` | 512-bit AXI4 | Accelerator access to the static data fabric, including DDR |
 
-```text
-source/hdl/reconfig_base_inst.vhd
-```
-
-The shell address windows are predefined, so software and hardware must use the same map. Start from the diagrams in [images/](images/README.md) and keep those ranges fixed unless you are intentionally redesigning the shell itself.
-
-## Companion software
-
-There is a separate software template for the userspace side at [../sw/README.md](../sw/README.md).
-
-The recommended convention is to use matching names in both sides:
-
-```bash
-# Hardware folder
-make ACCEL=my_accel
-
-# Software folder
-make ACCEL=my_accel
-```
+All three interfaces have 32-bit addresses. A1 receives a clock and
+an active-low reset, and exposes four interrupt lines. Keep the boundary fixed
+and adapt the logic and [host application](../sw/README.md) inside that
+contract.

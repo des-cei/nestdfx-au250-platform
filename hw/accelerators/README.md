@@ -1,262 +1,150 @@
 # Accelerators
 
-This folder contains the reconfigurable module examples for the A1 region.
+Each hardware accelerator has its own directory and
+`project_gen_reconfig.tcl`. Its host program lives under
+`sw/accelerators/`. The hardware and host use the same name by convention.
+Run `make list_accelerators` from the repository root to see the hardware
+examples and any new accelerators you have added.
 
-Each accelerator is placed in its own folder and provides its own Vivado project-generation TCL:
+- [Timer/BRAM](timer_bram/README.md) exercises AXI-Lite control and XDMA access to BRAM.
+- [DDR scale](ddr_scale_hls/README.md) uses an HLS accelerator to read and write DDR.
 
-```text
-accelerators/<ACCEL>/project_gen_reconfig.tcl
+## Create an accelerator
+
+Copy the timer example and its C host from the repository root. Generate
+the project first so you can inspect the starter in Vivado before
+building a partial.
+
+```sh
+cp -r hw/accelerators/timer_bram hw/accelerators/my_timer
+cp sw/accelerators/timer_bram.c sw/accelerators/my_timer.c
+make -C hw vivado_dfx_proj FREQ=200 ACCEL=my_timer
+vivado build/200mhz/my_timer/dfx_prj/reconfig_prj/reconfig.xpr
 ```
 
-The root Makefile selects the accelerator using:
+For an accelerator that reads or writes DDR itself, copy the DDR scale
+example and its host instead. It already shows how to connect an HLS AXI
+master through SmartConnect to the shell.
 
-```bash
-make ACCEL=<ACCEL>
-```
+## Edit the block design
 
-## Current examples
+Inside `reconfig_base_inst_bd`, replace the example logic with your
+peripherals or custom IP. The timer starter is a good reference for wiring
+a register bank to `S00_AXI_0` and a local memory to `S00_AXI_1`. Use the
+DDR scale starter for the `M00_AXI_0` data path. Keep the starter's
+connections on shell ports your design does not use until you have an
+appropriate idle master or slave that completes requests.
 
-```text
-accelerators/
-├── timer_bram/
-└── ddr_scale_hls/
-```
+Connect your IP to the A1 clock and active-low reset as the starter does.
+Assign the register and memory segments in **Address Editor** and keep
+them within the [shell's address windows](../images/README.md). Then
+validate, save and export the design using the
+[Vivado project guide](../dfx_prj/README.md#edit-and-save-the-design).
 
-- [`timer_bram`](timer_bram/README.md): simple AXI Timer + BRAM reference design.
-- [`ddr_scale_hls`](ddr_scale_hls/README.md): HLS accelerator with AXI-Lite control and an `m_axi` DDR master.
+## Adapt the exported Tcl
 
-## Creating a new accelerator
+Bring the edited block design back into your copied
+`project_gen_reconfig.tcl`. Use the export to update the IP instances,
+connections and address assignments in `create_root_design`. Update the
+IP list near the top of the script if you add or remove IP. Keep the
+project setup and wrapper steps from the starter.
 
-A simple way to start is to copy one of the existing examples:
+1. **Project and hierarchy.** The build expects the project name
+   `reconfig` in `./reconfig_prj`, the U250 part `xcu250-figd2104-2L-e`
+   and the block design name `reconfig_base_inst_bd`. Vivado generates
+   the BD wrapper. The fixed VHDL wrapper instantiates it.
 
-```bash
-cp -r accelerators/timer_bram accelerators/my_accel
-```
+   ```text
+   reconfig_base_inst                 fixed VHDL synthesis top
+   └── reconfig_base_inst_bd_wrapper  generated Vivado wrapper
+       └── reconfig_base_inst_bd      your block design
+   ```
 
-or, for an HLS-based accelerator:
+2. **Clock and reset.** Keep `set freq_mhz [lindex $argv 0]` at script
+   scope and use `[expr {$::freq_mhz * 1000000}]` for the BD clock rate
+   in Hz. Make passes the selected `FREQ` in MHz. Keep the association
+   between `s_axi_aclk`, all three AXI interfaces and `s_axi_aresetn`.
+3. **Shell-facing AXI ports.** Keep `S00_AXI_0` at 32-bit AXI-Lite,
+   `S00_AXI_1` at 32-bit AXI4 and `M00_AXI_0` at 512-bit AXI4 with
+   32-bit addresses. Copy the complete interface definitions from the
+   starter. The internal `M00_AXI_0` has its AXI USER widths set to zero.
+   The fixed VHDL wrapper supplies the shell-facing `aruser` and
+   `awuser` outputs and drives them to zero. An internal IP can use a
+   different data width if an interconnect or converter adapts it.
+4. **Wrapper and synthesis top.** Keep the following sequence at the
+   end of the starter after the block-design procedure has been defined.
+   The path to the fixed wrapper is relative to the accelerator Tcl.
 
-```bash
-cp -r accelerators/ddr_scale_hls accelerators/my_hls_accel
-```
+   ```tcl
+   create_root_design ""
 
-Then modify:
+   set bd_file [get_files reconfig_base_inst_bd.bd]
+   set_property REGISTERED_WITH_MANAGER 1 $bd_file
+   set_property SYNTH_CHECKPOINT_MODE Hierarchical $bd_file
 
-```text
-accelerators/my_accel/project_gen_reconfig.tcl
-```
+   set bd_wrapper_path [make_wrapper -fileset sources_1 -files $bd_file -top]
+   add_files -norecurse -fileset sources_1 $bd_wrapper_path
+   add_files -norecurse -fileset sources_1 \
+       [file normalize [file join $script_folder ../../source/hdl/reconfig_base_inst.vhd]]
+   set_property top reconfig_base_inst [get_filesets sources_1]
+   ```
 
-and build from the repository root:
+The [timer generator](timer_bram/project_gen_reconfig.tcl) and
+[DDR generator](ddr_scale_hls/project_gen_reconfig.tcl) are working
+references. Compare the
+[historical Vivado export](project_generation_script_changes/vivado_version.tcl)
+with the [adapted example](project_generation_script_changes/edited_dfx_flow.tcl)
+to see the project, AXI and wrapper edits together. Use the live starters
+for the current interface widths and frequency settings.
 
-```bash
-make ACCEL=my_accel -j8
-```
+### Add RTL, constraints or packaged IP
 
-## General project-generation workflow
-
-The recommended workflow for creating or modifying an accelerator is:
-
-1. Generate or edit the Vivado project for the reconfigurable hardware.
-2. Open the project in Vivado if graphical editing is needed.
-3. Modify the block design.
-4. Export the block design/project TCL from Vivado.
-5. Apply the mandatory DFX edits described below before replacing the accelerator's `project_gen_reconfig.tcl`.
-
-Vivado-generated TCL scripts are useful as a starting point, but they cannot be used directly in this DFX flow without a few manual changes. The reason is that the static shell expects a fixed reconfigurable-region top entity called `reconfig_base_inst`, while Vivado normally generates the block design wrapper as the top-level module. In this repository, the generated block design must be placed under a fixed VHDL wrapper.
-
-The final hierarchy must be:
-
-```text
-reconfig_base_inst
-    └── reconfig_base_inst_bd_wrapper
-            └── user block design
-```
-
-where:
-
-- `reconfig_base_inst` is the fixed shell-facing VHDL wrapper.
-- `reconfig_base_inst_bd_wrapper` is the wrapper generated automatically from the Vivado block design.
-- The user hardware is placed inside the block design.
-
-## Mandatory edits after exporting TCL from Vivado
-
-After exporting a TCL script from Vivado, a series of changes need to be applied.
-
-One can compare a fresh Vivado-generated version with a modified one at:
-
-```text
-project_generation_script_changes/
-```
-
-For example:
-
-```bash
-cd accelerators/project_generation_script_changes
-diff -u vivado_version.tcl edited_dfx_flow.tcl
-```
-
-Those changes are described below.
-
-### 1. Use the repository project name and path
-
-Vivado may export something like:
+Keep these files beside your accelerator Tcl. Resolve paths from
+`script_folder` so they work when Make runs Vivado from the build
+directory. Add RTL before creating a module reference, and add packaged
+IP to the catalog before the script checks or instantiates it.
 
 ```tcl
-create_project project_1 myproj -part xcu250-figd2104-2L-e
-```
-
-For the automated flow, use the repository project name and output path:
-
-```tcl
-create_project reconfig ./reconfig_prj -part xcu250-figd2104-2L-e
-```
-
-This keeps the generated project in the location expected by the rest of the scripts.
-
-### 2. Rename the block design
-
-Vivado normally exports the block design with the same name as the reconfigurable module, for example:
-
-```tcl
-set design_name reconfig_base_inst
-```
-
-Change it to:
-
-```tcl
-set design_name reconfig_base_inst_bd
-```
-
-This is required because `reconfig_base_inst` must remain the fixed DFX top-level VHDL entity. The block design must be internal to it.
-
-After this change, Vivado will generate:
-
-```text
-reconfig_base_inst_bd.bd
-reconfig_base_inst_bd_wrapper
-```
-
-### 3. Normalize the internal `M00_AXI_0` interface
-
-The shell-facing top-level wrapper includes the AXI USER sideband ports:
-
-```text
-M00_AXI_0_aruser[7:0]
-M00_AXI_0_awuser[7:0]
-```
-
-However, not all internal hardware exposes those optional AXI signals. For example, an HLS IP may not expose them. To make all designs compatible, the internal block design must use a normalized `M00_AXI_0` interface without USER sideband ports.
-
-Find the exported `M00_AXI_0` interface creation code:
-
-```tcl
-set M00_AXI_0 [ create_bd_intf_port -mode Master -vlnv xilinx.com:interface:aximm_rtl:1.0 M00_AXI_0 ]
-set_property -dict [ list \
-   CONFIG.ADDR_WIDTH {32} \
-   CONFIG.DATA_WIDTH {32} \
-   CONFIG.PROTOCOL {AXI4} \
-   ] $M00_AXI_0
-```
-
-Replace it with:
-
-```tcl
-set M00_AXI_0 [ create_bd_intf_port -mode Master -vlnv xilinx.com:interface:aximm_rtl:1.0 M00_AXI_0 ]
-set_property -dict [ list \
-   CONFIG.ADDR_WIDTH {32} \
-   CONFIG.DATA_WIDTH {32} \
-   CONFIG.PROTOCOL {AXI4} \
-   CONFIG.ARUSER_WIDTH {0} \
-   CONFIG.AWUSER_WIDTH {0} \
-   CONFIG.RUSER_WIDTH {0} \
-   CONFIG.WUSER_WIDTH {0} \
-   CONFIG.BUSER_WIDTH {0} \
-   CONFIG.RUSER_BITS_PER_BYTE {0} \
-   CONFIG.WUSER_BITS_PER_BYTE {0} \
-   ] $M00_AXI_0
-```
-
-The fixed outer wrapper still exposes `M00_AXI_0_aruser` and `M00_AXI_0_awuser` to the shell, but ties them to zero. This keeps the DFX boundary stable for different internal accelerators.
-
-### 4. Generate the BD wrapper, but do not use it as the DFX top
-
-At the end of the exported TCL, make sure the script generates the wrapper for `reconfig_base_inst_bd.bd`:
-
-```tcl
-set bd_file [get_files reconfig_base_inst_bd.bd]
-
-set_property REGISTERED_WITH_MANAGER "1" $bd_file
-set_property SYNTH_CHECKPOINT_MODE "Hierarchical" $bd_file
-
-set bd_wrapper_path [make_wrapper -fileset sources_1 -files $bd_file -top]
-add_files -norecurse -fileset sources_1 $bd_wrapper_path
-```
-
-This creates and adds `reconfig_base_inst_bd_wrapper` to the project.
-
-### 5. Add the fixed DFX top-level wrapper
-
-After generating the BD wrapper, add the fixed VHDL wrapper from the repository:
-
-```tcl
-add_files -norecurse -fileset sources_1 \
-    [file normalize [file join $script_folder ../source/hdl/reconfig_base_inst.vhd]]
-```
-
-If the accelerator TCL is inside `accelerators/<ACCEL>/`, check that the relative path is correct from the script location.
-
-### 6. Set the fixed wrapper as the top-level module
-
-Finally, force the actual synthesis top to be the fixed wrapper:
-
-```tcl
-set_property top reconfig_base_inst [get_filesets sources_1]
-```
-
-Do not set `reconfig_base_inst_bd_wrapper` as the top. The shell expects `reconfig_base_inst`.
-
-## Complete end-of-script template
-
-The end of `project_gen_reconfig.tcl` should look like this:
-
-```tcl
-create_root_design ""
-
-set bd_file [get_files reconfig_base_inst_bd.bd]
-
-set_property REGISTERED_WITH_MANAGER "1" $bd_file
-set_property SYNTH_CHECKPOINT_MODE "Hierarchical" $bd_file
-
-set bd_wrapper_path [make_wrapper -fileset sources_1 -files $bd_file -top]
-add_files -norecurse -fileset sources_1 $bd_wrapper_path
-
-# Add the fixed DFX top-level wrapper.
-add_files -norecurse -fileset sources_1 \
-    [file normalize [file join $script_folder ../source/hdl/reconfig_base_inst.vhd]]
-
-# Make the fixed wrapper the actual top.
-set_property top reconfig_base_inst [get_filesets sources_1]
-```
-
-## Custom IPs and HLS IPs
-
-If the block design uses custom IPs, such as HLS-generated IPs, the corresponding IP repository must be added to the Vivado IP catalog before the IP-check or IP-instantiation section of the generated TCL script.
-
-For an HLS accelerator, this usually means adding something like this in the accelerator-specific `project_gen_reconfig.tcl`:
-
-```tcl
-set_property ip_repo_paths [list [file normalize "$script_folder/hls/export"]] [current_project]
+add_files -norecurse [file join $script_folder rtl/my_core.v]
+add_files -fileset constrs_1 -norecurse [file join $script_folder constraints/my_core.xdc]
+set_property ip_repo_paths [list [file join $script_folder hls/export]] [current_project]
 update_ip_catalog
 ```
 
-Adjust the path if the exported HLS IP is stored somewhere else.
+Use the lines for the files your design needs. For HLS, point
+`ip_repo_paths` to the packaged IP directory containing `component.xml`
+and regenerate the export when the kernel changes. For files outside the
+accelerator directory, add them to Vivado in Tcl and pass them to Make
+with `RM_EXTRA_DEPS` so edits trigger a rebuild.
 
-Without this step, Vivado will not find the HLS IP when the block design is recreated.
+## Match the host and rebuild
 
-## Practical rules
+Use the assigned bases and register offsets in the matching C host. In the
+timer example these are `TIMER_BASE_ADDR` at `0x42000000` and
+`BRAM_BASE_ADDR` at `0x80000000`. If you move a segment, update the
+corresponding base in C. If you replace the timer with a different
+peripheral, also update the offsets and how the host starts and checks
+the operation. For HLS, use the exported register header and check that
+your DDR buffers fit and do not overlap.
 
-- Do not modify the shell-facing DFX interface.
-- Do not let the Vivado-generated block design wrapper become the DFX top.
-- Always keep `reconfig_base_inst` as the fixed top-level wrapper.
-- Always place the user block design under `reconfig_base_inst_bd_wrapper`.
-- Normalize the internal `M00_AXI_0` interface so that optional AXI USER ports do not depend on the selected internal IP.
-- If a shell-facing AXI port is unused by the accelerator, connect it to a safe placeholder rather than leaving it floating.
+The timer starter's address assignment in Tcl shows the control
+segment and the size of its window. An export will update this line
+when you move the timer in Address Editor.
+
+```tcl
+assign_bd_address -offset 0x42000000 -range 0x00010000 \
+    -target_address_space [get_bd_addr_spaces S00_AXI_0] \
+    [get_bd_addr_segs axi_timer_0/S_AXI/Reg] -force
+```
+
+Rebuild from the repository root and check the implementation timing
+summary before running the host with the new partial. Use the same
+shell revision and `FREQ` as the image programmed on the board.
+
+```sh
+make hw FREQ=200 ACCEL=my_timer
+make sw ACCEL=my_timer
+sudo ./sw/my_timer build/200mhz/my_timer/bin/top_A1_reconfig.bin
+```
+
+See the [software guide](../../sw/README.md) for the host API.

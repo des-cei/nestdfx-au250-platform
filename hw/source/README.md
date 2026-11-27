@@ -33,10 +33,17 @@ reconfig_base_inst
 
 So the accelerator-specific logic goes inside the block design, while the shell-facing wrapper remains stable.
 
-## Practical rules
+## Constraints
 
-- Do not modify `reconfig_base_inst.vhd` when creating a normal accelerator.
-- Put accelerator-specific RTL, IP, HLS IP and block-design changes under `accelerators/<ACCEL>/`.
-- Keep the wrapper ports compatible with the static shell.
-- Only modify this folder if you are intentionally changing the shell-facing contract.
-- If this interface changes, the hardware flow, address maps and software examples must be updated consistently.
+[`xdc/top.xdc`](xdc/top.xdc) is the retained platform reference. The
+application build inherits the shell constraints from its locked DCP.
+Keep new RM constraints beside the accelerator Tcl and add them to
+`constrs_1` from that script.
+
+## Working on an accelerator
+
+Keep the fixed VHDL interface compatible with the shell. Put your RTL,
+constraints and packaged IP under the
+[accelerator folder](../accelerators/README.md). A deliberate change to
+the shell-facing ports needs a matching static shell and checkpoint.
+Check the host software too if the address map or interrupt wiring changes.
