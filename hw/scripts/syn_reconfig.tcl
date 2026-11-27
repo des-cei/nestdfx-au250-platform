@@ -1,11 +1,12 @@
+# Run from the synthesis stage directory. Argument 0 is the IP synthesis job count.
 set dcp_file_name reconfig
 set top reconfig_base_inst
 set bd_name reconfig_base_inst_bd
 
-# Add and read the IP file
+# Open the generated RM project from the preceding stage.
 open_project ../dfx_prj/reconfig_prj/reconfig.xpr
 
-set_param general.maxThreads  8
+set_param general.maxThreads  4
 set_property XPM_LIBRARIES {XPM_CDC XPM_MEMORY XPM_FIFO} [current_project]
 
 set logFileId [open ./runLog_$dcp_file_name.log "w"]
@@ -28,7 +29,7 @@ create_ip_run $bd_file
 set ip_runs [get_runs -quiet -filter "NAME =~ ${bd_name}_*_synth_1"]
 
 if {[llength $ip_runs] > 0} {
-    launch_runs $ip_runs -jobs 8
+    launch_runs $ip_runs -jobs [lindex $argv 0]
 
     foreach r $ip_runs {
         wait_on_run $r

@@ -48,16 +48,16 @@ entity reconfig_base_inst is
     M00_AXI_0_bresp   : in  STD_LOGIC_VECTOR (1 downto 0);
     M00_AXI_0_bvalid  : in  STD_LOGIC;
 
-    M00_AXI_0_rdata   : in  STD_LOGIC_VECTOR (31 downto 0);
+    M00_AXI_0_rdata   : in  STD_LOGIC_VECTOR (511 downto 0);
     M00_AXI_0_rlast   : in  STD_LOGIC;
     M00_AXI_0_rready  : out STD_LOGIC;
     M00_AXI_0_rresp   : in  STD_LOGIC_VECTOR (1 downto 0);
     M00_AXI_0_rvalid  : in  STD_LOGIC;
 
-    M00_AXI_0_wdata   : out STD_LOGIC_VECTOR (31 downto 0);
+    M00_AXI_0_wdata   : out STD_LOGIC_VECTOR (511 downto 0);
     M00_AXI_0_wlast   : out STD_LOGIC;
     M00_AXI_0_wready  : in  STD_LOGIC;
-    M00_AXI_0_wstrb   : out STD_LOGIC_VECTOR (3 downto 0);
+    M00_AXI_0_wstrb   : out STD_LOGIC_VECTOR (63 downto 0);
     M00_AXI_0_wvalid  : out STD_LOGIC;
 
     S00_AXI_0_araddr  : in  STD_LOGIC_VECTOR (31 downto 0);
@@ -165,16 +165,16 @@ architecture Behavioral of reconfig_base_inst is
       M00_AXI_0_bresp   : in  STD_LOGIC_VECTOR (1 downto 0);
       M00_AXI_0_bvalid  : in  STD_LOGIC;
 
-      M00_AXI_0_rdata   : in  STD_LOGIC_VECTOR (31 downto 0);
+      M00_AXI_0_rdata   : in  STD_LOGIC_VECTOR (511 downto 0);
       M00_AXI_0_rlast   : in  STD_LOGIC;
       M00_AXI_0_rready  : out STD_LOGIC;
       M00_AXI_0_rresp   : in  STD_LOGIC_VECTOR (1 downto 0);
       M00_AXI_0_rvalid  : in  STD_LOGIC;
 
-      M00_AXI_0_wdata   : out STD_LOGIC_VECTOR (31 downto 0);
+      M00_AXI_0_wdata   : out STD_LOGIC_VECTOR (511 downto 0);
       M00_AXI_0_wlast   : out STD_LOGIC;
       M00_AXI_0_wready  : in  STD_LOGIC;
-      M00_AXI_0_wstrb   : out STD_LOGIC_VECTOR (3 downto 0);
+      M00_AXI_0_wstrb   : out STD_LOGIC_VECTOR (63 downto 0);
       M00_AXI_0_wvalid  : out STD_LOGIC;
 
       S00_AXI_0_araddr  : in  STD_LOGIC_VECTOR (31 downto 0);

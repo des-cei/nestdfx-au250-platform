@@ -1,3 +1,6 @@
+# Make passes the selected A1 frequency in MHz as argument 0.
+set freq_mhz [lindex $argv 0]
+
 
 ################################################################
 # This is a generated script based on design: reconfig_base_inst
@@ -42,7 +45,7 @@ if { [string first $scripts_vivado_version $current_vivado_version] == -1 } {
 
 set list_projs [get_projects -quiet]
 if { $list_projs eq "" } {
-   create_project reconfig ./reconfig_prj -part xcu250-figd2104-2L-e
+   create_project -force reconfig ./reconfig_prj -part xcu250-figd2104-2L-e
    set_property BOARD_PART xilinx.com:au250:part0:1.3 [current_project]
 }
 
@@ -255,7 +258,7 @@ proc create_root_design { parentCell } {
   set M00_AXI_0 [ create_bd_intf_port -mode Master -vlnv xilinx.com:interface:aximm_rtl:1.0 M00_AXI_0 ]
   set_property -dict [ list \
    CONFIG.ADDR_WIDTH {32} \
-   CONFIG.DATA_WIDTH {32} \
+   CONFIG.DATA_WIDTH {512} \
    CONFIG.PROTOCOL {AXI4} \
    CONFIG.ARUSER_WIDTH {0} \
    CONFIG.AWUSER_WIDTH {0} \
@@ -268,7 +271,8 @@ proc create_root_design { parentCell } {
 
 
   # Create ports
-  set s_axi_aclk [ create_bd_port -dir I -type clk s_axi_aclk ]
+  set freq_hz [expr {$::freq_mhz * 1000000}]
+  set s_axi_aclk [ create_bd_port -dir I -type clk -freq_hz $freq_hz s_axi_aclk ]
   set_property -dict [ list \
    CONFIG.ASSOCIATED_BUSIF {S00_AXI_0:S00_AXI_1:M00_AXI_0} \
    CONFIG.ASSOCIATED_RESET {s_axi_aresetn} \

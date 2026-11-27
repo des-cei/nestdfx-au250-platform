@@ -1,29 +1,23 @@
-set loc "./A1"
-set part xcu250-figd2104-2L-e
-
-
+set_param general.maxThreads 8
+set loc ./A1
+set rp floorplan_static_i/reconfig_base_inst_0/U0
 
 file delete -force $loc
-file mkdir $loc
 file mkdir $loc/reports
 
-# Open checkpoint
-open_checkpoint ../implementation_A0/top_static/top_A0_locked.dcp
+# Argument 0 is the locked A0 checkpoint. Load the synthesized RM into
+# the fixed A1 partition whose interface is defined by reconfig_base_inst.vhd.
+open_checkpoint [lindex $argv 0]
+read_checkpoint -cell [get_cells $rp] ../synthesis/reconfig.dcp
 
-read_checkpoint -cell [get_cells floorplan_static_i/reconfig_base_inst_0/U0] ../synthesis/reconfig.dcp
-
-# Run implementation
+# Implement the design.
 opt_design
-place_design
-route_design
+place_design -directive Explore
+phys_opt_design -directive AggressiveFanoutOpt
+route_design -directive Explore
+phys_opt_design -directive AggressiveExplore
 
-# Generate utilization report
 report_utilization -file $loc/reports/utilization.rpt
-
-# Save checkpoint
+report_timing_summary -delay_type min_max -report_unconstrained -file $loc/reports/timing_summary.rpt
 write_checkpoint -force $loc/top_A1_locked.dcp
-
-# Close Vivado project
 close_project
-
-

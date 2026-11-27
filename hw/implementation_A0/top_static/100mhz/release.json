@@ -1,0 +1,28 @@
+{
+  "shell_revision": "100mhz-2200c2eb8563",
+  "device": "xcu250-figd2104-2L-e",
+  "vivado": "2024.2",
+  "a1_clock_mhz": 100,
+  "cms_clock_mhz": 50,
+  "hbicap_clock_mhz": 100,
+  "master_axi_bits": 512,
+  "board_smoke_test": "no runtime result recorded for this release",
+  "artifacts": {
+    "top_A0_locked.dcp": {
+      "sha256": "2200c2eb8563721cf90c2080d08e7a7a24023da27e662742a31313762f1d52a4"
+    },
+    "top_A0.bit": {
+      "sha256": "1e62cf7325b934a42d9f696bddc4a9f027bd840f42a5c5cd476bbacee2a23966"
+    },
+    "static_au250.mcs.gz": {
+      "sha256": "db67dd3342eabfbd5ff2b31ccec4a197ebf82d2dd47d0a7ecad530d6b33d35f5",
+      "uncompressed_sha256": "0b65635efa0894bf5e6384763f442b6901fef2a86c100c9535c306e2113de743"
+    },
+    "timer_bram/top_A1_reconfig.bin": {
+      "sha256": "22ac9e0d230901365f090125131021f32d688395ae7c986ff38da34031f722e7"
+    },
+    "ddr_scale_hls/top_A1_reconfig.bin": {
+      "sha256": "6d3c8a725a1ef7290684a7607c9c957a8a8aac772f1d95e3af1a689adce327e6"
+    }
+  }
+}

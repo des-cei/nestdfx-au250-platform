@@ -1,0 +1,7 @@
+/build/
+*.jou
+*.log
+.Xil/
+*.dcp
+!/hw/implementation_A0/top_static/*/top_A0_locked.dcp
+*.mcs
